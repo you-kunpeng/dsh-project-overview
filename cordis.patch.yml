@@ -1,0 +1,8 @@
+# dsh-project-overview —— DSH bundle patch
+# 把插件插入 Web/desktop profile 的配置树。
+# root 是资料根目录：其下的每个子文件夹算一个项目。安装后请改成你自己的路径。
+- insert:
+    - id: project-overview
+      name: '@local/project-overview'
+      config:
+        root: 'D:\Projects'

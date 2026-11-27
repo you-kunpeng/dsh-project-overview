@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Project file overview",
+    "description": "Adds a “Project files” button to the sidebar. It opens on a card wall — one card per project, showing Markdown titles, PDFs, image thumbnails and a type-ratio bar, so you can skim every project at a glance; open a card for the full file list with cross-project search, type filters, sorting, and one-click reveal in Explorer. Scans D:\\Projects by default; change it in the plugin's root setting.",
+    "detail": "docs/DETAIL.md"
+  }
+}

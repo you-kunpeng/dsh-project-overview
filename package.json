@@ -1,0 +1,55 @@
+{
+  "name": "@local/project-overview",
+  "version": "0.1.0",
+  "private": true,
+  "description": "项目资料总览：在侧边栏按项目罗列本地资料目录里的全部文件。",
+  "type": "module",
+  "main": "index.js",
+  "icon": "./icon.svg",
+  "license": "MIT",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "file-overview"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/you-kunpeng/dsh-project-overview.git"
+  },
+  "homepage": "https://github.com/you-kunpeng/dsh-project-overview#readme",
+  "bugs": {
+    "url": "https://github.com/you-kunpeng/dsh-project-overview/issues"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "locale/*.json",
+    "docs/DETAIL.md",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
+    }
+  }
+}
