@@ -2099,7 +2099,13 @@ textarea.po-input {
                           : null,
                       ),
                       group.rows.length === 0
-                        ? h('div', { className: 'po-todo-empty' }, '这里暂时没有待办')
+                        ? h(
+                            'div',
+                            { className: 'po-todo-empty' },
+                            group.project && group.project.stats && group.project.stats.total === 0
+                              ? '清单已经建好，在下面加第一条 —— 比如「背 20 个单词 @2026-12-01 !mid #口语」'
+                              : '这个筛选下没有待办',
+                          )
                         : group.rows.map((row) =>
                             h(TodoRow, {
                               key: `${row.project}:${group.key}:${row.item.line}`,
