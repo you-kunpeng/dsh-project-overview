@@ -881,6 +881,134 @@ window.__ModuleLoader__.load({
   color: var(--po-fg-dim);
   font-size: 12px;
 }
+
+/* 通用输入框（待办编辑） */
+.po-input {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--po-line);
+  border-radius: 8px;
+  background: var(--po-bg);
+  color: var(--po-fg);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+.po-input:focus {
+  border-color: var(--po-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--po-accent) 18%, transparent);
+}
+textarea.po-input {
+  height: auto;
+  padding: 7px 10px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.po-select {
+  width: auto;
+  min-width: 160px;
+  max-width: 320px;
+  padding-right: 6px;
+  cursor: pointer;
+}
+.po-todo-edit {
+  flex: 0 0 auto;
+  padding: 0 3px;
+  border: 0;
+  background: transparent;
+  color: var(--po-fg-dim);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.55;
+}
+.po-todo-edit:hover {
+  color: var(--po-accent);
+  opacity: 1;
+}
+.po-todo-editing {
+  display: block;
+  background: var(--po-surface-2);
+}
+
+/* 待办编辑表单 */
+.po-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+.po-editor-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.po-editor-grid {
+  display: grid;
+  grid-template-columns: 150px 110px minmax(0, 1fr);
+  gap: 8px;
+}
+.po-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.po-field-label {
+  font-size: 10.5px;
+  color: var(--po-fg-dim);
+}
+.po-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* 空状态：还没有任何清单 */
+.po-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px 24px;
+  border: 1px solid var(--po-line);
+  border-radius: 14px;
+  background: var(--po-surface);
+}
+.po-intro-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+.po-intro-text {
+  max-width: 620px;
+  color: var(--po-fg-dim);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+.po-code {
+  margin: 0;
+  padding: 12px 14px;
+  max-width: 640px;
+  overflow: auto;
+  border: 1px solid var(--po-line);
+  border-radius: 10px;
+  background: var(--po-surface-2);
+  color: var(--po-fg);
+  font-family: "Cascadia Code", "Consolas", "SF Mono", monospace;
+  font-size: 11.5px;
+  line-height: 1.7;
+  white-space: pre;
+}
+.po-intro-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.po-intro-hint {
+  color: var(--po-fg-dim);
+  font-size: 11.5px;
+}
 `
 
 
@@ -1291,7 +1419,86 @@ window.__ModuleLoader__.load({
       return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
     }
 
-    function TodoRow({ project, item, today, busy, onToggle, onRemove, onReveal }) {
+    function TodoEditor({ draft, busy, onChange, onSave, onCancel }) {
+      const field = (key, extra) =>
+        Object.assign(
+          {
+            className: 'po-input',
+            value: draft[key],
+            onChange: (event) => onChange(key, event.target.value),
+          },
+          extra || {},
+        )
+      return h(
+        'div',
+        { className: 'po-editor' },
+        h(
+          'div',
+          { className: 'po-editor-main' },
+          h('input', field('title', { placeholder: '待办标题', autoFocus: true })),
+          h(
+            'div',
+            { className: 'po-editor-grid' },
+            h(
+              'label',
+              { className: 'po-field' },
+              h('span', { className: 'po-field-label' }, '截止日期'),
+              h('input', field('due', { type: 'date' })),
+            ),
+            h(
+              'label',
+              { className: 'po-field' },
+              h('span', { className: 'po-field-label' }, '优先级'),
+              h(
+                'select',
+                { className: 'po-input', value: draft.priority, onChange: (event) => onChange('priority', event.target.value) },
+                h('option', { value: '' }, '无'),
+                h('option', { value: 'high' }, '高'),
+                h('option', { value: 'mid' }, '中'),
+                h('option', { value: 'low' }, '低'),
+              ),
+            ),
+            h(
+              'label',
+              { className: 'po-field' },
+              h('span', { className: 'po-field-label' }, '标签'),
+              h('input', field('tags', { placeholder: '空格或逗号分隔' })),
+            ),
+          ),
+          h('input', field('note', { placeholder: '备注（可留空）' })),
+          h('textarea', field('attachments', { rows: 2, placeholder: '附件：每行一个项目内相对路径' })),
+        ),
+        h(
+          'div',
+          { className: 'po-editor-actions' },
+          h('button', { className: 'po-btn po-btn-primary', onClick: onSave, disabled: busy }, busy ? '保存中…' : '保存'),
+          h('button', { className: 'po-btn', onClick: onCancel, disabled: busy }, '取消'),
+        ),
+      )
+    }
+
+    function TodoRow({
+      project,
+      item,
+      today,
+      busy,
+      editing,
+      draft,
+      onChange,
+      onSave,
+      onCancel,
+      onEdit,
+      onToggle,
+      onRemove,
+      onReveal,
+    }) {
+      if (editing) {
+        return h(
+          'div',
+          { className: 'po-todo-row po-todo-editing' },
+          h(TodoEditor, { draft, busy, onChange, onSave, onCancel }),
+        )
+      }
       const overdue = !item.done && item.due && today ? item.due < today : false
       return h(
         'div',
@@ -1309,7 +1516,11 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'po-todo-body' },
-          h('div', { className: 'po-todo-title' }, item.title),
+          h(
+            'div',
+            { className: 'po-todo-title', onClick: () => onEdit(item), title: '点击编辑这条待办' },
+            item.title,
+          ),
           item.note ? h('div', { className: 'po-todo-note' }, item.note) : null,
           item.attachments && item.attachments.length
             ? h(
@@ -1344,11 +1555,8 @@ window.__ModuleLoader__.load({
             : null,
           (item.tags || []).map((tag) => h('span', { key: tag, className: 'po-tag' }, `#${tag}`)),
         ),
-        h(
-          'button',
-          { className: 'po-todo-del', onClick: () => onRemove(item), disabled: busy, title: '删除这条待办' },
-          '×',
-        ),
+        h('button', { className: 'po-todo-edit', onClick: () => onEdit(item), disabled: busy, title: '编辑这条待办' }, '✎'),
+        h('button', { className: 'po-todo-del', onClick: () => onRemove(item), disabled: busy, title: '删除这条待办' }, '×'),
       )
     }
 
@@ -1380,6 +1588,9 @@ window.__ModuleLoader__.load({
       const [todoGroup, setTodoGroup] = useState('project')
       const [todoDraft, setTodoDraft] = useState({})
       const [todoBusy, setTodoBusy] = useState('')
+      const [editingKey, setEditingKey] = useState('')
+      const [editDraft, setEditDraft] = useState(null)
+      const [newListProject, setNewListProject] = useState('')
 
       const pickTheme = useCallback((next) => {
         setTheme(next)
@@ -1495,6 +1706,72 @@ window.__ModuleLoader__.load({
           applyTodos({ op: 'add', project, title: text }, '已加进待办')
         },
         [todoDraft, applyTodos],
+      )
+
+      const startEdit = useCallback((projectName, item) => {
+        setEditingKey(`${projectName}:${item.line}`)
+        setEditDraft({
+          title: item.title || '',
+          due: item.due || '',
+          priority: item.priority || '',
+          tags: (item.tags || []).join(' '),
+          note: item.note || '',
+          attachments: (item.attachments || []).join('\n'),
+        })
+      }, [])
+
+      const changeEdit = useCallback((key, value) => {
+        setEditDraft((prev) => (prev ? { ...prev, [key]: value } : prev))
+      }, [])
+
+      const cancelEdit = useCallback(() => {
+        setEditingKey('')
+        setEditDraft(null)
+      }, [])
+
+      const saveEdit = useCallback(
+        (projectName, item) => {
+          const draft = editDraft || {}
+          if (!String(draft.title || '').trim()) {
+            showToast('标题不能为空')
+            return
+          }
+          setEditingKey('')
+          applyTodos(
+            {
+              op: 'update',
+              project: projectName,
+              line: item.line,
+              expectTitle: item.title,
+              title: String(draft.title).trim(),
+              due: String(draft.due || '').trim(),
+              priority: String(draft.priority || '').trim(),
+              tags: String(draft.tags || '')
+                .split(/[,，\s]+/)
+                .map((tag) => tag.replace(/^#/, '').trim())
+                .filter(Boolean),
+              note: String(draft.note || '').trim(),
+              attachments: String(draft.attachments || '')
+                .split('\n')
+                .map((file) => file.trim())
+                .filter(Boolean),
+            },
+            '已保存修改',
+          )
+        },
+        [editDraft, applyTodos, showToast],
+      )
+
+      const createList = useCallback(
+        (projectName) => {
+          const target = String(projectName || '').trim()
+          if (!target) {
+            showToast('先选一个项目')
+            return
+          }
+          applyTodos({ op: 'create', project: target }, '已新建 TODO.md，可以开始加待办了')
+        },
+        [applyTodos, showToast],
       )
 
       const projects = data && Array.isArray(data.projects) ? data.projects : []
@@ -1720,6 +1997,160 @@ window.__ModuleLoader__.load({
           h('button', { className: 'po-btn', onClick: () => addTodo(projectName) }, '添加'),
         )
 
+      const pickerValue = newListProject || (todoProjects[0] ? todoProjects[0].name : '')
+      const noLists = !!todos && todoTotals.lists === 0
+
+      const introBlock = h(
+        'div',
+        { className: 'po-intro' },
+        h('div', { className: 'po-intro-title' }, '还没有待办清单'),
+        h(
+          'div',
+          { className: 'po-intro-text' },
+          '待办不存插件的数据库，就写在每个项目文件夹里的 TODO.md 里：你、我、任何编辑器都能改，也能跟着项目一起走。先在下面选一个项目建清单。',
+        ),
+        h(
+          'pre',
+          { className: 'po-code' },
+          '- [ ] 把访谈整理成稿 @2026-12-03 !high #写作\n  - 说明：先跑一遍 whisper\n  - 附件：访谈.md',
+        ),
+        h(
+          'div',
+          { className: 'po-intro-row' },
+          h(
+            'select',
+            {
+              className: 'po-input po-select',
+              value: pickerValue,
+              onChange: (event) => setNewListProject(event.target.value),
+            },
+            todoProjects.map((project) => h('option', { key: project.name, value: project.name }, project.name)),
+          ),
+          h('button', { className: 'po-btn po-btn-primary', onClick: () => createList(pickerValue) }, '创建 TODO.md'),
+        ),
+        h(
+          'div',
+          { className: 'po-intro-hint' },
+          '建好后这里会按项目列出所有待办；已经手动写过 TODO.md 的项目会自动出现，不用再建。',
+        ),
+      )
+
+      const todoBody = noLists
+        ? introBlock
+        : [
+            h(
+              'div',
+              { className: 'po-chips', style: { marginBottom: 8 } },
+              [
+                ['open', '未完成'],
+                ['overdue', '逾期'],
+                ['done', '已完成'],
+                ['all', '全部'],
+              ].map(([key, label]) =>
+                h(
+                  'button',
+                  {
+                    key,
+                    className: `po-chip${todoFilter === key ? ' po-chip-on' : ''}`,
+                    onClick: () => setTodoFilter(key),
+                  },
+                  label,
+                ),
+              ),
+            ),
+            h(
+              'div',
+              { className: 'po-chips', style: { marginBottom: 14 } },
+              [
+                ['project', '按项目'],
+                ['time', '按时间'],
+                ['priority', '按优先级'],
+              ].map(([key, label]) =>
+                h(
+                  'button',
+                  {
+                    key,
+                    className: `po-chip${todoGroup === key ? ' po-chip-on' : ''}`,
+                    onClick: () => setTodoGroup(key),
+                  },
+                  label,
+                ),
+              ),
+            ),
+            todoLoading && !todos
+              ? h('div', { className: 'po-loading' }, h('span', { className: 'po-spin' }), '正在读取待办…')
+              : todoGroups.length === 0
+                ? h('div', { className: 'po-empty' }, '这个筛选下没有待办')
+                : todoGroups.map((group) =>
+                    h(
+                      'div',
+                      { className: 'po-todo-group', key: group.key },
+                      h(
+                        'div',
+                        { className: 'po-todo-group-head' },
+                        h('span', { className: 'po-todo-group-name' }, group.title),
+                        h('span', { className: 'po-todo-group-hint' }, group.hint),
+                        group.project
+                          ? h(
+                              'button',
+                              { className: 'po-open', onClick: () => reveal(group.project.name, '') },
+                              '打开文件夹',
+                            )
+                          : null,
+                      ),
+                      group.rows.length === 0
+                        ? h('div', { className: 'po-todo-empty' }, '这里暂时没有待办')
+                        : group.rows.map((row) =>
+                            h(TodoRow, {
+                              key: `${row.project}:${group.key}:${row.item.line}`,
+                              project: row.project,
+                              item: row.item,
+                              today: todayText,
+                              busy: todoBusy === `${row.project}:${row.item.line}`,
+                              editing: editingKey === `${row.project}:${row.item.line}`,
+                              draft: editDraft,
+                              onChange: changeEdit,
+                              onSave: () => saveEdit(row.project, row.item),
+                              onCancel: cancelEdit,
+                              onEdit: (item) => startEdit(row.project, item),
+                              onToggle: (item) =>
+                                applyTodos({ op: 'toggle', project: row.project, line: item.line, expectTitle: item.title }),
+                              onRemove: (item) =>
+                                applyTodos(
+                                  { op: 'remove', project: row.project, line: item.line, expectTitle: item.title },
+                                  '已删除这条待办',
+                                ),
+                              onReveal: reveal,
+                            }),
+                          ),
+                      group.project && group.project.hasList ? todoAddRow(group.project.name) : null,
+                    ),
+                  ),
+            missingLists.length
+              ? h(
+                  'div',
+                  { className: 'po-sec', style: { marginTop: 18 } },
+                  h('div', { className: 'po-sec-title' }, `还没有待办清单的项目 ${missingLists.length}`),
+                  h('div', { className: 'po-sec-hint' }, '点项目名就在它目录里建一个 TODO.md，然后就能在下面加待办'),
+                  h(
+                    'div',
+                    { className: 'po-chips', style: { marginTop: 8 } },
+                    missingLists.map((project) =>
+                      h(
+                        'button',
+                        {
+                          key: project.name,
+                          className: 'po-chip',
+                          onClick: () => createList(project.name),
+                        },
+                        `＋ ${project.name}`,
+                      ),
+                    ),
+                  ),
+                )
+              : null,
+          ]
+
       const todoPage = h(
         'div',
         { className: 'po-home' },
@@ -1730,110 +2161,12 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'po-sec-hint' },
-            `${todoTotals.open} 项未完成 · ${todoTotals.overdue} 项逾期 · ${todoTotals.week} 项本周到期 · ${todoTotals.done} 项已完成 · ${todoTotals.lists} 个项目有清单`,
+            `${todoTotals.open} 项未完成 · ${todoTotals.overdue} 项逾期 · ${todoTotals.week} 项本周到期 · ${
+              todoTotals.done
+            } 项已完成 · ${todoTotals.lists} 个项目有清单`,
           ),
         ),
-        h(
-          'div',
-          { className: 'po-chips', style: { marginBottom: 8 } },
-          [
-            ['open', '未完成'],
-            ['overdue', '逾期'],
-            ['done', '已完成'],
-            ['all', '全部'],
-          ].map(([key, label]) =>
-            h(
-              'button',
-              {
-                key,
-                className: `po-chip${todoFilter === key ? ' po-chip-on' : ''}`,
-                onClick: () => setTodoFilter(key),
-              },
-              label,
-            ),
-          ),
-        ),
-        h(
-          'div',
-          { className: 'po-chips', style: { marginBottom: 14 } },
-          [
-            ['project', '按项目'],
-            ['time', '按时间'],
-            ['priority', '按优先级'],
-          ].map(([key, label]) =>
-            h(
-              'button',
-              {
-                key,
-                className: `po-chip${todoGroup === key ? ' po-chip-on' : ''}`,
-                onClick: () => setTodoGroup(key),
-              },
-              label,
-            ),
-          ),
-        ),
-        todoLoading && !todos
-          ? h('div', { className: 'po-loading' }, h('span', { className: 'po-spin' }), '正在读取待办…')
-          : todoGroups.length === 0
-            ? h('div', { className: 'po-empty' }, '这个筛选下没有待办')
-            : todoGroups.map((group) =>
-                h(
-                  'div',
-                  { className: 'po-todo-group', key: group.key },
-                  h(
-                    'div',
-                    { className: 'po-todo-group-head' },
-                    h('span', { className: 'po-todo-group-name' }, group.title),
-                    h('span', { className: 'po-todo-group-hint' }, group.hint),
-                    group.project
-                      ? h('button', { className: 'po-open', onClick: () => reveal(group.project.name, '') }, '打开文件夹')
-                      : null,
-                  ),
-                  group.rows.length === 0
-                    ? h('div', { className: 'po-todo-empty' }, '这里暂时没有待办')
-                    : group.rows.map((row) =>
-                        h(TodoRow, {
-                          key: `${row.project}:${group.key}:${row.item.line}`,
-                          project: row.project,
-                          item: row.item,
-                          today: todayText,
-                          busy: todoBusy === `${row.project}:${row.item.line}`,
-                          onToggle: (item) =>
-                            applyTodos({ op: 'toggle', project: row.project, line: item.line, expectTitle: item.title }),
-                          onRemove: (item) =>
-                            applyTodos(
-                              { op: 'remove', project: row.project, line: item.line, expectTitle: item.title },
-                              '已删除这条待办',
-                            ),
-                          onReveal: reveal,
-                        }),
-                      ),
-                  group.project && group.project.hasList ? todoAddRow(group.project.name) : null,
-                ),
-              ),
-        missingLists.length
-          ? h(
-              'div',
-              { className: 'po-sec', style: { marginTop: 18 } },
-              h('div', { className: 'po-sec-title' }, `还没有待办清单的项目 ${missingLists.length}`),
-              h('div', { className: 'po-sec-hint' }, '点项目名就在它目录里建一个 TODO.md，然后就能在下面加待办'),
-              h(
-                'div',
-                { className: 'po-chips', style: { marginTop: 8 } },
-                missingLists.map((project) =>
-                  h(
-                    'button',
-                    {
-                      key: project.name,
-                      className: 'po-chip',
-                      onClick: () => applyTodos({ op: 'create', project: project.name }, '已新建 TODO.md'),
-                    },
-                    `＋ ${project.name}`,
-                  ),
-                ),
-              ),
-            )
-          : null,
+        todoBody,
         todoError ? h('div', { className: 'po-error' }, `待办读取失败：${todoError}`) : null,
       )
 
