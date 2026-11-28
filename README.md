@@ -2,6 +2,8 @@
 
 给 [DeepSeek Harness](https://github.com/deepseek-ai/dsh) 用的本地资料总览插件。左侧边栏多一个「项目资料」按钮，点开是一屏**卡片墙**：一张卡 = 一个资料文件夹，卡上直接露出这个项目里有什么（图片缩略、Markdown 标题、PDF、表格…），再点进去才是完整的文件清单。
 
+页头还能切到「待办」：把各项目目录里的 `TODO.md` 汇总成一屏，按项目 / 时间 / 优先级分组，勾选、加条目、点附件都在这里完成 —— 待办跟着项目文件走，不是存在插件里。
+
 适合「工作目录里放了一堆项目，各自都有 pdf / word / 图片 / markdown，时间一长就忘了哪个项目里有什么」的情况。
 
 ## 它长什么样
@@ -27,9 +29,29 @@
 
 - **卡片首页**：项目名、文件数、占用体积、最近更新、按类型的彩色比例条；首个预览是图片时会放大成主图（1.75 : 1 : 1 栅格）
 - **卡内文件清单**：按最近修改排序，滚轮就能粗看这个项目都有什么，点一行直接跳到详情页对应位置
-- **玻璃质感**：磨砂玻璃卡片（`backdrop-filter`）+ 品牌色氛围光背景 + 鼠标跟随高光；支持 `prefers-reduced-motion`
+- **四套配色**：雾蓝（默认）/ 暖陶 / 墨青 / 极简，页头一个按钮循环切换并记住选择；只换颜色，版式与尺寸不动
 - **详情页**：左侧项目列表，右侧完整文件表 —— 类型筛选（带数量）、按最近修改 / 名称 / 大小排序、分页加载、跨项目搜索
 - **定位**：任意文件一键在资源管理器里选中（`explorer /select`）
+- **待办总览**：扫出每个项目目录里的 `TODO.md`，按项目 / 时间（逾期、今天、七天内、以后、没有日期）/ 优先级分组；点圆圈勾掉、`×` 删除、行下输入框回车加一条；条目可带附件，点一下就在资源管理器里定位
+
+## 待办：每个项目一个 TODO.md
+
+待办不存数据库，就写在项目目录里的 `TODO.md`，人和 agent 都能读、能改、能跟着项目进 git。格式是普通 Markdown 勾选清单，元数据用轻量标记：
+
+```markdown
+# 待办
+
+- [ ] 把访谈录音转成文字稿 @2026-12-03 !high #写作
+  - 说明：张三那场，先跑一遍 whisper
+  - 附件：访谈纪要.md
+- [x] 跟导师确认投稿期刊
+- [ ] 补一版图表（图 3 换成分组柱状） @2026-12-06 !mid #作图
+```
+
+- `@YYYY-MM-DD` 截止日期，`!high` / `!mid` / `!low` 优先级，`#标签` 可多个
+- 缩进子行里 `- 说明：…` 是备注，`- 附件：相对路径` 指向项目内文件（可多行）
+- 加条目时可以直接把元数据写在输入框里：`新的待办 @2026-12-20 !mid #测试`
+- 没有清单的项目会列在待办页底部，点一下 `＋ 项目名` 就在它目录里建一个带格式说明的模板
 
 ## 安装
 
@@ -77,7 +99,7 @@ plugin_manager list_bundles    # 确认 @local/project-overview enabled: true
 dsh-project-overview/
 ├── package.json          # dsh.bundle.patch + dsh.client(platform: web)
 ├── cordis.patch.yml      # 插入 entry: project-overview，配置 root
-├── index.js              # Host：递归扫描 + 3 条 /api 路由（走 connection.fetch 受信通道）
+├── index.js              # Host：递归扫描 + 4 条 /api 路由（走 connection.fetch 受信通道）
 ├── client.js             # Client：__ModuleLoader__ 模块，注册 sidebar.panellist + main
 ├── locale/{zh,en}.json   # 插件列表里的标题/简介
 ├── docs/DETAIL.md        # 插件详情页
@@ -118,14 +140,54 @@ Host 侧只用 Node 内置模块（`fs/promises`、`path`、`child_process`）�
 
 文件用紧凑四元组 `[相对路径, 字节, 修改时间(ms), 扩展名]`；`highlights` 多一个标题位（只对 `md/markdown/txt/rst/org` 读文件头）。
 
-其余两条：
+其余三条：
 
 - `GET /api/project-overview/thumb?project=…&rel=…` —— 图片缩略（`<= 12 MB`，只允许根目录内的图片扩展名）
 - `POST /api/project-overview/reveal` `{ project, rel }` —— 在资源管理器里定位，路径做了越界校验
+- `GET|POST /api/project-overview/todos` —— 待办读写，见下
+
+`GET /api/project-overview/todos` 返回全部项目的待办快照：
+
+```jsonc
+{
+  "ok": true,
+  "root": "D:\\Projects",
+  "today": "2026-11-29",
+  "totals": { "projects": 3, "lists": 2, "items": 9, "open": 6, "done": 3, "overdue": 1, "today": 1, "week": 3 },
+  "projects": [
+    {
+      "name": "项目A", "path": "D:\\Projects\\项目A", "hasList": true,
+      "stats": { "total": 5, "open": 3, "done": 2, "overdue": 1, "today": 0, "week": 2, "noDue": 0 },
+      "items": [
+        {
+          "line": 2, "done": false,
+          "title": "把访谈录音转成文字稿",
+          "due": "2026-12-03", "priority": "high", "tags": ["写作"],
+          "note": "张三那场，先跑一遍 whisper",
+          "attachments": ["访谈纪要.md"]
+        }
+      ]
+    }
+  ]
+}
+```
+
+`POST` 用一个 `op` 字段区分动作，写完都返回最新快照：
+
+| op | 参数 | 作用 |
+| --- | --- | --- |
+| `create` | `project` | 没有 `TODO.md` 时建一个带格式说明的模板 |
+| `add` | `project`, `title`（可含 `@日期 !优先级 #标签`） | 追加一条 |
+| `toggle` | `project`, `line`, `expectTitle?` | 勾上 / 取消 |
+| `update` | `project`, `line`, `title/due/priority/tags/note/attachments` | 改字段 |
+| `remove` | `project`, `line`, `expectTitle?` | 删掉该条（含它的说明与附件行） |
+
+`line` 是条目在文件里的行号；带上 `expectTitle` 时，如果文件已被别人改过（标题对不上）会返回 `409`，避免覆盖掉新改动。写入用「临时文件 + rename」，不会写坏原文件。
 
 ## 限制
 
 - 扫描是**每次点击刷新时全量递归**，7k 文件量级约 0.3–1 秒；十万级目录建议以后加索引缓存
+- 待办只识别项目根目录下的 `TODO.md`（单个），子目录里的不算
 - 缩略图直接读原图字节，没有生成缩略图缓存（大图多时首屏会慢一点）
 - Windows 专用：`reveal` 走 `explorer /select,`
 

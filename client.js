@@ -9,10 +9,13 @@ window.__ModuleLoader__.load({
     const TREE_API = '/api/project-overview/tree'
     const REVEAL_API = '/api/project-overview/reveal'
     const THUMB_API = '/api/project-overview/thumb'
+    const TODO_API = '/api/project-overview/todos'
     const SEARCH_LIMIT = 400
     const PAGE_STEP = 200
     const RECENT_COUNT = 8
     const MINI_LIST_MAX = 60
+    const PRIORITY_LABEL = { high: '高', mid: '中', low: '低' }
+    const PRIORITY_RANK = { high: 0, mid: 1, low: 2 }
 
     const KIND_ORDER = ['doc', 'image', 'pdf', 'sheet', 'slide', 'code', 'media', 'archive', 'other']
 
@@ -29,15 +32,32 @@ window.__ModuleLoader__.load({
     }
 
     const KIND_COLOR = {
-      doc: 'var(--dsw-alias-brand-primary)',
-      image: 'var(--dsw-alias-state-success-primary)',
-      pdf: 'var(--dsw-alias-state-error-primary)',
-      sheet: 'var(--dsw-alias-state-warn-primary)',
-      slide: 'color-mix(in srgb, var(--dsw-alias-state-warn-primary) 55%, var(--dsw-alias-brand-primary))',
-      code: 'var(--dsw-alias-state-idle-primary)',
-      media: 'color-mix(in srgb, var(--dsw-alias-brand-primary) 50%, var(--dsw-alias-state-success-primary))',
-      archive: 'color-mix(in srgb, var(--dsw-alias-label-secondary) 85%, transparent)',
-      other: 'color-mix(in srgb, var(--dsw-alias-label-secondary) 45%, transparent)',
+      doc: 'var(--po-k-doc)',
+      image: 'var(--po-k-image)',
+      pdf: 'var(--po-k-pdf)',
+      sheet: 'var(--po-k-sheet)',
+      slide: 'var(--po-k-slide)',
+      code: 'var(--po-k-code)',
+      media: 'var(--po-k-media)',
+      archive: 'var(--po-k-archive)',
+      other: 'var(--po-k-other)',
+    }
+
+    const THEMES = [
+      { id: 'mist', label: '雾蓝' },
+      { id: 'clay', label: '暖陶' },
+      { id: 'ink', label: '墨青' },
+      { id: 'mono', label: '极简' },
+    ]
+    const THEME_KEY = 'po-theme'
+
+    function readTheme() {
+      try {
+        const saved = localStorage.getItem(THEME_KEY)
+        return THEMES.some((item) => item.id === saved) ? saved : 'mist'
+      } catch (error) {
+        return 'mist'
+      }
     }
 
     const DOC_EXTS = new Set(['md', 'markdown', 'txt', 'docx', 'doc', 'rtf'])
@@ -83,28 +103,46 @@ window.__ModuleLoader__.load({
     const CSS = `
 .po-root {
   --po-radius: 16px;
-  --po-glass: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 74%, transparent);
-  --po-glass-2: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 62%, transparent);
-  --po-glass-line: color-mix(in srgb, var(--dsw-alias-border-l1) 72%, transparent);
+  --po-bg: #f5f7fb;
+  --po-surface: #ffffff;
+  --po-surface-2: #f2f5fa;
+  --po-surface-3: #e8eef7;
+  --po-line: #e3e9f2;
+  --po-line-strong: #cdd8e8;
+  --po-fg: #17202c;
+  --po-fg-dim: #6b7a8c;
+  --po-accent: #3a6df0;
+  --po-k-doc: #3a6df0;
+  --po-k-image: #2f9e6b;
+  --po-k-pdf: #d1534e;
+  --po-k-sheet: #d39226;
+  --po-k-slide: #8468e0;
+  --po-k-code: #5a6b80;
+  --po-k-media: #bd5b93;
+  --po-k-archive: #8b95a5;
+  --po-k-other: #b4bdc9;
+  --po-glass: color-mix(in srgb, var(--po-surface) 74%, transparent);
+  --po-glass-2: color-mix(in srgb, var(--po-surface-2) 62%, transparent);
+  --po-glass-line: color-mix(in srgb, var(--po-line) 72%, transparent);
   --po-glass-hi: color-mix(in srgb, white 20%, transparent);
   --po-shadow: 0 16px 36px -24px rgba(0, 0, 0, .55), 0 2px 8px -4px rgba(0, 0, 0, .28);
-  --po-shadow-hover: 0 22px 48px -24px color-mix(in srgb, var(--dsw-alias-brand-primary) 40%, rgba(0, 0, 0, .55)), 0 4px 12px -5px rgba(0, 0, 0, .32);
+  --po-shadow-hover: 0 22px 48px -24px color-mix(in srgb, var(--po-accent) 40%, rgba(0, 0, 0, .55)), 0 4px 12px -5px rgba(0, 0, 0, .32);
   position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
   background:
-    radial-gradient(1150px 620px at 6% -20%, color-mix(in srgb, var(--dsw-alias-brand-primary) 34%, transparent), transparent 62%),
-    radial-gradient(900px 540px at 98% -8%, color-mix(in srgb, var(--dsw-alias-brand-primary) 20%, transparent), transparent 60%),
-    radial-gradient(860px 520px at 52% 122%, color-mix(in srgb, var(--dsw-alias-state-success-primary) 16%, transparent), transparent 64%),
+    radial-gradient(1150px 620px at 6% -20%, color-mix(in srgb, var(--po-accent) 16%, transparent), transparent 62%),
+    radial-gradient(900px 540px at 98% -8%, color-mix(in srgb, var(--po-accent) 9%, transparent), transparent 60%),
+    radial-gradient(860px 520px at 52% 122%, color-mix(in srgb, var(--po-k-image) 8%, transparent), transparent 64%),
     linear-gradient(
       158deg,
-      color-mix(in srgb, var(--dsw-alias-bg-base) 76%, var(--dsw-alias-brand-primary)) 0%,
-      color-mix(in srgb, var(--dsw-alias-bg-base) 90%, var(--dsw-alias-brand-primary)) 46%,
-      color-mix(in srgb, var(--dsw-alias-bg-base) 80%, var(--dsw-alias-brand-primary)) 100%
+      color-mix(in srgb, var(--po-bg) 94%, var(--po-accent)) 0%,
+      color-mix(in srgb, var(--po-bg) 97%, var(--po-accent)) 46%,
+      color-mix(in srgb, var(--po-bg) 95%, var(--po-accent)) 100%
     );
-  color: var(--dsw-alias-label-primary);
+  color: var(--po-fg);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -116,7 +154,7 @@ window.__ModuleLoader__.load({
   gap: 12px;
   padding: 15px 20px 13px;
   border-bottom: 1px solid var(--po-glass-line);
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 52%, transparent);
+  background: color-mix(in srgb, var(--po-surface) 52%, transparent);
   backdrop-filter: blur(16px) saturate(150%);
   -webkit-backdrop-filter: blur(16px) saturate(150%);
   flex: none;
@@ -128,7 +166,7 @@ window.__ModuleLoader__.load({
   right: 0;
   top: 0;
   height: 2px;
-  background: linear-gradient(90deg, var(--dsw-alias-brand-primary), transparent 72%);
+  background: linear-gradient(90deg, var(--po-accent), transparent 72%);
   opacity: .8;
   pointer-events: none;
   z-index: 1;
@@ -138,7 +176,7 @@ window.__ModuleLoader__.load({
 .po-sub {
   margin-top: 3px;
   font-size: 11.5px;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--po-fg-dim);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -153,14 +191,14 @@ window.__ModuleLoader__.load({
   backdrop-filter: blur(10px) saturate(140%);
   -webkit-backdrop-filter: blur(10px) saturate(140%);
   box-shadow: inset 0 1px 0 var(--po-glass-hi);
-  color: var(--dsw-alias-label-primary);
+  color: var(--po-fg);
   font-size: 12.5px;
   outline: none;
   transition: border-color .15s ease, box-shadow .15s ease;
 }
 .po-search:focus {
-  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 65%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-brand-primary) 18%, transparent);
+  border-color: color-mix(in srgb, var(--po-accent) 65%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--po-accent) 18%, transparent);
 }
 .po-btn {
   padding: 6px 13px;
@@ -170,24 +208,24 @@ window.__ModuleLoader__.load({
   backdrop-filter: blur(10px) saturate(140%);
   -webkit-backdrop-filter: blur(10px) saturate(140%);
   box-shadow: inset 0 1px 0 var(--po-glass-hi);
-  color: var(--dsw-alias-label-primary);
+  color: var(--po-fg);
   font-size: 12px;
   cursor: pointer;
   white-space: nowrap;
   transition: border-color .15s ease, background .15s ease, transform .15s ease;
 }
 .po-btn:hover {
-  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 45%, transparent);
+  border-color: color-mix(in srgb, var(--po-accent) 45%, transparent);
   background: var(--po-glass-2);
   transform: translateY(-1px);
 }
 .po-btn:disabled { opacity: .5; cursor: default; }
 .po-btn-primary {
   border-color: transparent;
-  background: var(--dsw-alias-brand-primary);
-  color: var(--dsw-alias-bg-base);
+  background: var(--po-accent);
+  color: var(--po-bg);
 }
-.po-btn-primary:hover { filter: brightness(1.08); background: var(--dsw-alias-brand-primary); }
+.po-btn-primary:hover { filter: brightness(1.08); background: var(--po-accent); }
 .po-back {
   display: inline-flex;
   align-items: center;
@@ -196,16 +234,16 @@ window.__ModuleLoader__.load({
   border-radius: 7px;
   border: 0;
   background: transparent;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--po-fg-dim);
   font-size: 12px;
   cursor: pointer;
 }
-.po-back:hover { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
+.po-back:hover { background: var(--po-surface-2); color: var(--po-fg); }
 .po-scroll { flex: 1; min-height: 0; overflow: auto; }
 .po-home { padding: 16px 18px 28px; }
 .po-sec { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 10px; }
-.po-sec-title { font-size: 12px; font-weight: 600; color: var(--dsw-alias-label-secondary); letter-spacing: .4px; }
-.po-sec-hint { font-size: 11px; color: var(--dsw-alias-label-secondary); opacity: .8; }
+.po-sec-title { font-size: 12px; font-weight: 600; color: var(--po-fg-dim); letter-spacing: .4px; }
+.po-sec-hint { font-size: 11px; color: var(--po-fg-dim); opacity: .8; }
 .po-recent { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 18px; }
 .po-recent-item {
   display: flex;
@@ -215,14 +253,14 @@ window.__ModuleLoader__.load({
   max-width: 200px;
   padding: 8px 10px;
   border-radius: 10px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  background: var(--dsw-alias-bg-layer-1);
+  border: 1px solid var(--po-line);
+  background: var(--po-surface);
   cursor: pointer;
   text-align: left;
 }
-.po-recent-item:hover { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 42%, transparent); background: var(--po-glass-2); transform: translateY(-1px); }
+.po-recent-item:hover { border-color: color-mix(in srgb, var(--po-accent) 42%, transparent); background: var(--po-glass-2); transform: translateY(-1px); }
 .po-recent-name { font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.po-recent-meta { font-size: 10.5px; color: var(--dsw-alias-label-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-recent-meta { font-size: 10.5px; color: var(--po-fg-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .po-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(348px, 1fr));
@@ -250,26 +288,11 @@ window.__ModuleLoader__.load({
   overflow: hidden;
   transition: border-color .18s ease, transform .18s ease, box-shadow .18s ease;
 }
-.po-card::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(
-    260px circle at var(--po-mx, 18%) var(--po-my, -10%),
-    color-mix(in srgb, white 15%, transparent),
-    transparent 58%
-  );
-  opacity: 0;
-  transition: opacity .24s ease;
-  pointer-events: none;
-}
 .po-card:hover {
-  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 52%, transparent);
+  border-color: color-mix(in srgb, var(--po-accent) 52%, transparent);
   box-shadow: var(--po-shadow-hover), inset 0 1px 0 var(--po-glass-hi);
   transform: translateY(-2px);
 }
-.po-card:hover::after { opacity: 1; }
 .po-card-head { display: flex; align-items: flex-start; gap: 8px; }
 .po-card-titles { flex: 1; min-width: 0; }
 .po-card-name {
@@ -280,10 +303,10 @@ window.__ModuleLoader__.load({
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.po-card-meta { font-size: 11px; color: var(--dsw-alias-label-secondary); margin-top: 3px; }
-.po-bar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 80%, transparent); box-shadow: inset 0 1px 2px rgba(0,0,0,.18); }
+.po-card-meta { font-size: 11px; color: var(--po-fg-dim); margin-top: 3px; }
+.po-bar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--po-surface-2) 80%, transparent); box-shadow: inset 0 1px 2px rgba(0,0,0,.18); }
 .po-bar-seg { height: 100%; }
-.po-dots { display: flex; flex-wrap: wrap; gap: 8px; font-size: 10.5px; color: var(--dsw-alias-label-secondary); }
+.po-dots { display: flex; flex-wrap: wrap; gap: 8px; font-size: 10.5px; color: var(--po-fg-dim); }
 .po-dot { display: inline-flex; align-items: center; gap: 4px; }
 .po-dot i { width: 6px; height: 6px; border-radius: 2px; display: inline-block; }
 .po-mosaic {
@@ -303,8 +326,8 @@ window.__ModuleLoader__.load({
   aspect-ratio: 4 / 3;
   border-radius: 11px;
   overflow: hidden;
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 68%, transparent);
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-border-l1) 78%, transparent);
+  background: color-mix(in srgb, var(--po-surface-2) 68%, transparent);
+  border: 1px solid color-mix(in srgb, var(--po-line) 78%, transparent);
   box-shadow: inset 0 1px 0 color-mix(in srgb, white 10%, transparent);
   cursor: pointer;
   display: flex;
@@ -312,7 +335,7 @@ window.__ModuleLoader__.load({
   transition: border-color .16s ease, transform .16s ease;
 }
 .po-mosaic-hero .po-tile { aspect-ratio: auto; }
-.po-tile:hover { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 50%, transparent); transform: translateY(-1px); }
+.po-tile:hover { border-color: color-mix(in srgb, var(--po-accent) 50%, transparent); transform: translateY(-1px); }
 .po-tile-img {
   width: 100%;
   height: 100%;
@@ -326,8 +349,8 @@ window.__ModuleLoader__.load({
   left: 0; right: 0; bottom: 0;
   padding: 10px 6px 4px;
   font-size: 9.5px;
-  color: var(--dsw-alias-label-primary);
-  background: linear-gradient(to top, var(--dsw-alias-bg-overlay), transparent);
+  color: var(--po-fg);
+  background: linear-gradient(to top, var(--po-surface-3), transparent);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -338,7 +361,7 @@ window.__ModuleLoader__.load({
   font-weight: 700;
   letter-spacing: .5px;
   text-transform: uppercase;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--po-fg-dim);
 }
 .po-tile-title {
   font-size: 11px;
@@ -353,7 +376,7 @@ window.__ModuleLoader__.load({
 .po-tile-file {
   margin-top: auto;
   font-size: 9.5px;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--po-fg-dim);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -362,12 +385,12 @@ window.__ModuleLoader__.load({
   align-items: center;
   justify-content: center;
   font-size: 11px;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--po-fg-dim);
   gap: 2px;
 }
 .po-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.po-card-foot .po-meta { font-size: 10.5px; color: var(--dsw-alias-label-secondary); }
-.po-mini { display: flex; flex-direction: column; gap: 5px; border-top: 1px solid var(--dsw-alias-border-l1); padding-top: 8px; }
+.po-card-foot .po-meta { font-size: 10.5px; color: var(--po-fg-dim); }
+.po-mini { display: flex; flex-direction: column; gap: 5px; border-top: 1px solid var(--po-line); padding-top: 8px; }
 .po-mini-head {
   display: flex;
   align-items: baseline;
@@ -375,7 +398,7 @@ window.__ModuleLoader__.load({
   gap: 8px;
   font-size: 10.5px;
   letter-spacing: .3px;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--po-fg-dim);
   padding: 0 2px;
 }
 .po-mini-hint { font-size: 10px; opacity: .85; }
@@ -391,7 +414,7 @@ window.__ModuleLoader__.load({
 }
 .po-mini-list::-webkit-scrollbar { width: 7px; }
 .po-mini-list::-webkit-scrollbar-thumb {
-  background: var(--dsw-alias-border-l2);
+  background: var(--po-line-strong);
   border-radius: 999px;
 }
 .po-mini-list::-webkit-scrollbar-track { background: transparent; }
@@ -405,8 +428,8 @@ window.__ModuleLoader__.load({
   cursor: pointer;
 }
 .po-mini-row:hover {
-  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 14%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-brand-primary) 22%, transparent);
+  background: color-mix(in srgb, var(--po-accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--po-accent) 22%, transparent);
 }
 .po-mini-dot { width: 5px; height: 5px; border-radius: 50%; flex: none; }
 .po-mini-name {
@@ -415,7 +438,7 @@ window.__ModuleLoader__.load({
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--dsw-alias-label-primary);
+  color: var(--po-fg);
 }
 .po-mini-dir {
   flex: none;
@@ -424,20 +447,20 @@ window.__ModuleLoader__.load({
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 10px;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--po-fg-dim);
   opacity: .85;
 }
 .po-open {
   border: 0;
   background: transparent;
-  color: var(--dsw-alias-brand-primary);
+  color: var(--po-accent);
   font-size: 11.5px;
   cursor: pointer;
   padding: 2px 4px;
   border-radius: 6px;
   white-space: nowrap;
 }
-.po-open:hover { background: var(--dsw-alias-bg-layer-2); }
+.po-open:hover { background: var(--po-surface-2); }
 .po-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .po-chip {
   display: inline-flex;
@@ -445,17 +468,17 @@ window.__ModuleLoader__.load({
   gap: 5px;
   padding: 3px 9px;
   border-radius: 999px;
-  border: 1px solid var(--dsw-alias-border-l1);
+  border: 1px solid var(--po-line);
   background: transparent;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--po-fg-dim);
   font-size: 11.5px;
   cursor: pointer;
 }
-.po-chip:hover { border-color: var(--dsw-alias-border-l2); color: var(--dsw-alias-label-primary); }
+.po-chip:hover { border-color: var(--po-line-strong); color: var(--po-fg); }
 .po-chip-on {
   border-color: transparent;
-  background: var(--dsw-alias-bg-layer-2);
-  color: var(--dsw-alias-label-primary);
+  background: var(--po-surface-2);
+  color: var(--po-fg);
   font-weight: 600;
 }
 .po-chip b { font-weight: 500; opacity: .75; }
@@ -464,7 +487,7 @@ window.__ModuleLoader__.load({
   width: 262px;
   flex: none;
   border-right: 1px solid var(--po-glass-line);
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 38%, transparent);
+  background: color-mix(in srgb, var(--po-surface) 38%, transparent);
   overflow: auto;
   padding: 10px;
 }
@@ -477,20 +500,20 @@ window.__ModuleLoader__.load({
   border-radius: 9px;
   border: 0;
   background: transparent;
-  color: var(--dsw-alias-label-primary);
+  color: var(--po-fg);
   font-size: 12.5px;
   cursor: pointer;
   text-align: left;
   transition: background .14s ease;
 }
-.po-side-item:hover { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 13%, transparent); }
+.po-side-item:hover { background: color-mix(in srgb, var(--po-accent) 13%, transparent); }
 .po-side-item-on {
-  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 20%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-brand-primary) 34%, transparent);
+  background: color-mix(in srgb, var(--po-accent) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--po-accent) 16%, transparent);
   font-weight: 600;
 }
 .po-side-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.po-side-count { font-size: 10.5px; color: var(--dsw-alias-label-secondary); }
+.po-side-count { font-size: 10.5px; color: var(--po-fg-dim); }
 .po-main { flex: 1; min-width: 0; overflow: auto; padding: 16px 18px 28px; }
 .po-toolbar {
   display: flex;
@@ -500,15 +523,15 @@ window.__ModuleLoader__.load({
   margin-bottom: 12px;
 }
 .po-toolbar-right { margin-left: auto; display: flex; gap: 8px; }
-.po-table { border-top: 1px solid var(--dsw-alias-border-l1); }
+.po-table { border-top: 1px solid var(--po-line); }
 .po-row {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 8px 6px;
-  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  border-bottom: 1px solid var(--po-line);
 }
-.po-row:hover { background: var(--dsw-alias-bg-layer-1); }
+.po-row:hover { background: var(--po-surface); }
 .po-badge {
   flex: none;
   width: 38px;
@@ -521,22 +544,22 @@ window.__ModuleLoader__.load({
   font-weight: 700;
   letter-spacing: .3px;
   text-transform: uppercase;
-  background: var(--dsw-alias-bg-layer-2);
-  color: var(--dsw-alias-label-secondary);
+  background: var(--po-surface-2);
+  color: var(--po-fg-dim);
 }
 .po-file { flex: 1; min-width: 0; }
 .po-file-name { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.po-file-dir { font-size: 10.5px; color: var(--dsw-alias-label-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.po-meta { font-size: 10.5px; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
+.po-file-dir { font-size: 10.5px; color: var(--po-fg-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-meta { font-size: 10.5px; color: var(--po-fg-dim); white-space: nowrap; }
 .po-col-size { width: 72px; text-align: right; }
 .po-col-time { width: 96px; text-align: right; }
 .po-empty, .po-error, .po-loading {
   padding: 40px 12px;
   text-align: center;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--po-fg-dim);
   font-size: 12.5px;
 }
-.po-error { color: var(--dsw-alias-state-error-primary); }
+.po-error { color: var(--po-k-pdf); }
 .po-toast {
   position: absolute;
   left: 50%;
@@ -544,9 +567,9 @@ window.__ModuleLoader__.load({
   transform: translateX(-50%);
   padding: 6px 14px;
   border-radius: 999px;
-  background: var(--dsw-alias-bg-overlay);
-  border: 1px solid var(--dsw-alias-border-l2);
-  color: var(--dsw-alias-label-primary);
+  background: var(--po-surface-3);
+  border: 1px solid var(--po-line-strong);
+  color: var(--po-fg);
   font-size: 12px;
   pointer-events: none;
   z-index: 5;
@@ -555,8 +578,8 @@ window.__ModuleLoader__.load({
   display: inline-block;
   width: 12px; height: 12px;
   border-radius: 50%;
-  border: 2px solid var(--dsw-alias-border-l2);
-  border-top-color: var(--dsw-alias-brand-primary);
+  border: 2px solid var(--po-line-strong);
+  border-top-color: var(--po-accent);
   animation: po-spin .8s linear infinite;
   vertical-align: -2px;
   margin-right: 6px;
@@ -569,16 +592,297 @@ window.__ModuleLoader__.load({
 }
 /* 不支持的浏览器退回不透明底，避免卡片变成半透明看不清 */
 @supports not ((backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px))) {
-  .po-card { background: var(--dsw-alias-bg-layer-1); }
-  .po-header { background: var(--dsw-alias-bg-base); }
-  .po-search, .po-btn { background: var(--dsw-alias-bg-layer-1); }
+  .po-card { background: var(--po-surface); }
+  .po-header { background: var(--po-bg); }
+  .po-search, .po-btn { background: var(--po-surface); }
 }
 @media (prefers-reduced-motion: reduce) {
   .po-card, .po-tile, .po-tile-img, .po-btn { transition: none; }
   .po-card:hover, .po-tile:hover { transform: none; }
   .po-tile:hover .po-tile-img { transform: none; }
 }
+.po-root[data-theme="clay"] {
+  --po-bg: #f7f2ea;
+  --po-surface: #fffdf9;
+  --po-surface-2: #f4ede3;
+  --po-surface-3: #ece2d4;
+  --po-line: #e7ddcd;
+  --po-line-strong: #d8c9b4;
+  --po-fg: #2f2820;
+  --po-fg-dim: #7c6f60;
+  --po-accent: #b26a3c;
+  --po-k-doc: #b26a3c;
+  --po-k-image: #6c8a58;
+  --po-k-pdf: #c0594a;
+  --po-k-sheet: #c4903a;
+  --po-k-slide: #94688c;
+  --po-k-code: #7a6857;
+  --po-k-media: #b25f79;
+  --po-k-archive: #a4977f;
+  --po-k-other: #c3b6a2;
+}
+.po-root[data-theme="ink"] {
+  --po-bg: #101722;
+  --po-surface: #172030;
+  --po-surface-2: #1e2a3c;
+  --po-surface-3: #26344a;
+  --po-line: #26334a;
+  --po-line-strong: #33455f;
+  --po-fg: #e6eef8;
+  --po-fg-dim: #94a6bd;
+  --po-accent: #62a0ff;
+  --po-k-doc: #62a0ff;
+  --po-k-image: #46c08c;
+  --po-k-pdf: #ef7268;
+  --po-k-sheet: #e6b352;
+  --po-k-slide: #9b86ef;
+  --po-k-code: #7f93ab;
+  --po-k-media: #e07cad;
+  --po-k-archive: #6d7c8e;
+  --po-k-other: #4b5a6e;
+}
+.po-root[data-theme="mono"] {
+  --po-bg: #fafafa;
+  --po-surface: #ffffff;
+  --po-surface-2: #f5f5f5;
+  --po-surface-3: #ededed;
+  --po-line: #e6e6e6;
+  --po-line-strong: #d2d2d2;
+  --po-fg: #141414;
+  --po-fg-dim: #767676;
+  --po-accent: #1a1a1a;
+  --po-k-doc: #242424;
+  --po-k-image: #4a4a4a;
+  --po-k-pdf: #333333;
+  --po-k-sheet: #666666;
+  --po-k-slide: #7d7d7d;
+  --po-k-code: #575757;
+  --po-k-media: #8c8c8c;
+  --po-k-archive: #a6a6a6;
+  --po-k-other: #c0c0c0;
+}
+
+/* 资料 / 待办 切换 */
+.po-switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--po-line);
+  border-radius: 999px;
+  background: var(--po-surface-2);
+}
+.po-switch-item {
+  border: 0;
+  background: transparent;
+  color: var(--po-fg-dim);
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.po-switch-item:hover {
+  color: var(--po-fg);
+}
+.po-switch-on {
+  background: var(--po-surface);
+  color: var(--po-fg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+/* 待办分组 */
+.po-todo-group {
+  border: 1px solid var(--po-line);
+  border-radius: 14px;
+  background: var(--po-surface);
+  margin-bottom: 14px;
+  overflow: hidden;
+}
+.po-todo-group-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--po-line);
+  background: var(--po-surface-2);
+}
+.po-todo-group-name {
+  font-weight: 600;
+  font-size: 13px;
+}
+.po-todo-group-hint {
+  font-size: 11px;
+  color: var(--po-fg-dim);
+}
+.po-todo-group-head .po-open {
+  margin-left: auto;
+}
+
+/* 待办条目 */
+.po-todo-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--po-line);
+}
+.po-todo-row:last-of-type {
+  border-bottom: 0;
+}
+.po-todo-row:hover {
+  background: var(--po-surface-2);
+}
+.po-todo-done .po-todo-title {
+  color: var(--po-fg-dim);
+  text-decoration: line-through;
+}
+.po-check {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  padding: 0;
+  border: 1.5px solid var(--po-line-strong);
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.po-check:hover {
+  border-color: var(--po-accent);
+}
+.po-check-on {
+  background: var(--po-accent);
+  border-color: var(--po-accent);
+}
+.po-todo-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.po-todo-title {
+  font-size: 13px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+.po-todo-note {
+  font-size: 11.5px;
+  color: var(--po-fg-dim);
+  line-height: 1.5;
+}
+.po-todo-attach {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+.po-attach {
+  max-width: 260px;
+  padding: 2px 8px;
+  border: 1px solid var(--po-line);
+  border-radius: 999px;
+  background: var(--po-surface-2);
+  color: var(--po-fg-dim);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.po-attach:hover {
+  color: var(--po-fg);
+  border-color: var(--po-line-strong);
+}
+.po-todo-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.po-due {
+  padding: 1px 8px;
+  border: 1px solid var(--po-line);
+  border-radius: 999px;
+  color: var(--po-fg-dim);
+  font-size: 11px;
+}
+.po-due-over {
+  color: var(--po-k-pdf);
+  border-color: var(--po-k-pdf);
+}
+.po-prio {
+  padding: 1px 7px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 10.5px;
+}
+.po-prio-high {
+  color: var(--po-k-pdf);
+}
+.po-prio-mid {
+  color: var(--po-k-sheet);
+}
+.po-prio-low {
+  color: var(--po-fg-dim);
+}
+.po-tag {
+  color: var(--po-fg-dim);
+  font-size: 10.5px;
+}
+.po-todo-del {
+  flex: 0 0 auto;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--po-fg-dim);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.55;
+}
+.po-todo-del:hover {
+  color: var(--po-k-pdf);
+  opacity: 1;
+}
+.po-todo-add {
+  display: flex;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--po-surface-2);
+}
+.po-todo-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--po-line);
+  border-radius: 8px;
+  background: var(--po-bg);
+  color: var(--po-fg);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+.po-todo-input:focus {
+  border-color: var(--po-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--po-accent) 18%, transparent);
+}
+.po-todo-empty {
+  padding: 12px 14px;
+  color: var(--po-fg-dim);
+  font-size: 12px;
+}
 `
+
 
     // ── 小工具 ──────────────────────────────────────────────────────────────
     function pad(value) {
@@ -657,6 +961,35 @@ window.__ModuleLoader__.load({
       if (!response.ok || !data || data.ok !== true) {
         throw new Error((data && data.error) || `服务返回 HTTP ${response.status}`)
       }
+      return data
+    }
+
+    async function fetchTodos() {
+      const response = await fetch(TODO_API, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      if (!response.ok) throw new Error(`服务返回 HTTP ${response.status}`)
+      const data = await response.json()
+      if (!data || data.ok !== true) throw new Error((data && data.error) || '读取待办失败')
+      if (!Array.isArray(data.projects)) data.projects = []
+      return data
+    }
+
+    async function postTodo(payload) {
+      const response = await fetch(TODO_API, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      let data = null
+      try {
+        data = await response.json()
+      } catch {
+        data = null
+      }
+      if (!response.ok || !data || data.ok !== true) {
+        throw new Error((data && data.error) || `服务返回 HTTP ${response.status}`)
+      }
+      if (!Array.isArray(data.projects)) data.projects = []
       return data
     }
 
@@ -867,12 +1200,6 @@ window.__ModuleLoader__.load({
         {
           className: 'po-card',
           onClick: () => onOpen(project.name, ''),
-          onMouseMove: (event) => {
-            const node = event.currentTarget
-            const rect = node.getBoundingClientRect()
-            node.style.setProperty('--po-mx', `${event.clientX - rect.left}px`)
-            node.style.setProperty('--po-my', `${event.clientY - rect.top}px`)
-          },
           role: 'button',
           tabIndex: 0,
           title: `${project.name}　·　点击查看全部文件`,
@@ -956,6 +1283,75 @@ window.__ModuleLoader__.load({
     }
 
     // ── 主面板 ──────────────────────────────────────────────────────────────
+    // ── 待办 ────────────────────────────────────────────────────────────────
+    function shiftIso(iso, days) {
+      const date = new Date(`${iso}T00:00:00`)
+      if (Number.isNaN(date.getTime())) return iso
+      date.setDate(date.getDate() + days)
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+    }
+
+    function TodoRow({ project, item, today, busy, onToggle, onRemove, onReveal }) {
+      const overdue = !item.done && item.due && today ? item.due < today : false
+      return h(
+        'div',
+        { className: `po-todo-row${item.done ? ' po-todo-done' : ''}` },
+        h(
+          'button',
+          {
+            className: `po-check${item.done ? ' po-check-on' : ''}`,
+            onClick: () => onToggle(item),
+            disabled: busy,
+            title: item.done ? '标记为未完成' : '标记为完成',
+          },
+          item.done ? '✓' : '',
+        ),
+        h(
+          'div',
+          { className: 'po-todo-body' },
+          h('div', { className: 'po-todo-title' }, item.title),
+          item.note ? h('div', { className: 'po-todo-note' }, item.note) : null,
+          item.attachments && item.attachments.length
+            ? h(
+                'div',
+                { className: 'po-todo-attach' },
+                item.attachments.map((file) =>
+                  h(
+                    'button',
+                    {
+                      key: file,
+                      className: 'po-attach',
+                      onClick: (event) => {
+                        event.stopPropagation()
+                        onReveal(project, file)
+                      },
+                      title: file,
+                    },
+                    '附件 · ' + splitRel(file).name,
+                  ),
+                ),
+              )
+            : null,
+        ),
+        h(
+          'div',
+          { className: 'po-todo-meta' },
+          item.due
+            ? h('span', { className: `po-due${overdue ? ' po-due-over' : ''}` }, `${overdue ? '逾期 ' : ''}${item.due}`)
+            : null,
+          item.priority
+            ? h('span', { className: `po-prio po-prio-${item.priority}` }, PRIORITY_LABEL[item.priority] || item.priority)
+            : null,
+          (item.tags || []).map((tag) => h('span', { key: tag, className: 'po-tag' }, `#${tag}`)),
+        ),
+        h(
+          'button',
+          { className: 'po-todo-del', onClick: () => onRemove(item), disabled: busy, title: '删除这条待办' },
+          '×',
+        ),
+      )
+    }
+
     function Panel() {
       const [data, setData] = useState(null)
       const [loading, setLoading] = useState(false)
@@ -975,6 +1371,32 @@ window.__ModuleLoader__.load({
           return 'comfort'
         }
       })
+      const [theme, setTheme] = useState(readTheme)
+      const [mode, setMode] = useState('files')
+      const [todos, setTodos] = useState(null)
+      const [todoLoading, setTodoLoading] = useState(false)
+      const [todoError, setTodoError] = useState('')
+      const [todoFilter, setTodoFilter] = useState('open')
+      const [todoGroup, setTodoGroup] = useState('project')
+      const [todoDraft, setTodoDraft] = useState({})
+      const [todoBusy, setTodoBusy] = useState('')
+
+      const pickTheme = useCallback((next) => {
+        setTheme(next)
+        try {
+          localStorage.setItem(THEME_KEY, next)
+        } catch {
+          /* 隐私模式下 localStorage 可能不可写，忽略 */
+        }
+      }, [])
+
+      const cycleTheme = useCallback(() => {
+        const index = THEMES.findIndex((item) => item.id === theme)
+        const next = THEMES[(index + 1) % THEMES.length]
+        pickTheme(next.id)
+      }, [theme, pickTheme])
+
+      const themeLabel = (THEMES.find((item) => item.id === theme) || THEMES[0]).label
 
       const toggleDensity = useCallback(() => {
         setDensity((current) => {
@@ -1025,6 +1447,55 @@ window.__ModuleLoader__.load({
           if (toastTimer.current) clearTimeout(toastTimer.current)
         }
       }, [load])
+
+      const loadTodos = useCallback(async () => {
+        setTodoLoading(true)
+        setTodoError('')
+        try {
+          const next = await fetchTodos()
+          if (!aliveRef.current) return
+          setTodos(next)
+        } catch (err) {
+          if (!aliveRef.current) return
+          setTodoError(err && err.message ? err.message : String(err))
+        } finally {
+          if (aliveRef.current) setTodoLoading(false)
+        }
+      }, [])
+
+      useEffect(() => {
+        loadTodos()
+      }, [loadTodos])
+
+      const applyTodos = useCallback(
+        (payload, doneText) => {
+          const key = payload.line != null ? `${payload.project}:${payload.line}` : String(payload.project || '')
+          setTodoBusy(key)
+          postTodo(payload)
+            .then((next) => {
+              if (!aliveRef.current) return
+              setTodos(next)
+              if (doneText) showToast(doneText)
+            })
+            .catch((err) => {
+              if (aliveRef.current) showToast(`操作失败：${err && err.message ? err.message : err}`)
+            })
+            .then(() => {
+              if (aliveRef.current) setTodoBusy('')
+            })
+        },
+        [showToast],
+      )
+
+      const addTodo = useCallback(
+        (project) => {
+          const text = String((todoDraft && todoDraft[project]) || '').trim()
+          if (!text) return
+          setTodoDraft((prev) => ({ ...prev, [project]: '' }))
+          applyTodos({ op: 'add', project, title: text }, '已加进待办')
+        },
+        [todoDraft, applyTodos],
+      )
 
       const projects = data && Array.isArray(data.projects) ? data.projects : []
 
@@ -1146,12 +1617,263 @@ window.__ModuleLoader__.load({
       const root = data && typeof data.root === 'string' ? data.root : ''
       const totals = data && data.totals ? data.totals : { projects: projects.length, files: 0, bytes: 0 }
 
+      // —— 待办页：过滤 / 分组
+      const todoProjects = todos && Array.isArray(todos.projects) ? todos.projects : []
+      const todoTotals =
+        (todos && todos.totals) || { projects: todoProjects.length, lists: 0, items: 0, open: 0, done: 0, overdue: 0, today: 0, week: 0 }
+      const todayText = todos && typeof todos.today === 'string' ? todos.today : ''
+
+      const todoMatches = (item) => {
+        if (todoFilter === 'open') return !item.done
+        if (todoFilter === 'done') return item.done
+        if (todoFilter === 'overdue') return !item.done && !!item.due && !!todayText && item.due < todayText
+        return true
+      }
+
+      const todoGroups = useMemo(() => {
+        if (todoGroup === 'project') {
+          return todoProjects
+            .filter((project) => project.hasList)
+            .map((project) => ({
+              key: `p:${project.name}`,
+              title: project.name,
+              hint: `${project.stats.open} 项未完成 · ${project.stats.done} 项已完成`,
+              project,
+              rows: project.items.filter(todoMatches).map((item) => ({ project: project.name, item })),
+            }))
+        }
+
+        const all = []
+        for (const project of todoProjects) {
+          if (!project.hasList) continue
+          for (const item of project.items) {
+            if (todoMatches(item)) all.push({ project: project.name, item })
+          }
+        }
+        all.sort((left, right) => {
+          const a = left.item
+          const b = right.item
+          if (a.done !== b.done) return a.done ? 1 : -1
+          if (a.due !== b.due) {
+            if (!a.due) return 1
+            if (!b.due) return -1
+            return a.due < b.due ? -1 : 1
+          }
+          const rank = (PRIORITY_RANK[a.priority] == null ? 3 : PRIORITY_RANK[a.priority]) - (PRIORITY_RANK[b.priority] == null ? 3 : PRIORITY_RANK[b.priority])
+          if (rank !== 0) return rank
+          return left.project.localeCompare(right.project, 'zh-Hans-CN')
+        })
+
+        if (todoGroup === 'time') {
+          const bucketOf = (row) => {
+            const item = row.item
+            if (item.done) return 'done'
+            if (!item.due) return 'nodue'
+            if (!todayText) return 'later'
+            if (item.due < todayText) return 'overdue'
+            if (item.due === todayText) return 'today'
+            if (item.due <= shiftIso(todayText, 7)) return 'week'
+            return 'later'
+          }
+          const titles = { overdue: '逾期', today: '今天', week: '七天内', later: '以后', nodue: '没有日期', done: '已完成' }
+          return ['overdue', 'today', 'week', 'later', 'nodue', 'done']
+            .map((key) => {
+              const rows = all.filter((row) => bucketOf(row) === key)
+              if (!rows.length) return null
+              return { key: `t:${key}`, title: titles[key], hint: `${rows.length} 项`, rows }
+            })
+            .filter(Boolean)
+        }
+
+        const titles = { high: '高优先级', mid: '中优先级', low: '低优先级', '': '没设优先级' }
+        return ['high', 'mid', 'low', '']
+          .map((key) => {
+            const rows = all.filter((row) => (row.item.priority || '') === key)
+            if (!rows.length) return null
+            return { key: `r:${key || 'none'}`, title: titles[key], hint: `${rows.length} 项`, rows }
+          })
+          .filter(Boolean)
+      }, [todoProjects, todoGroup, todoFilter, todayText])
+
+      const missingLists = todoProjects.filter((project) => !project.hasList)
+
+      const todoAddRow = (projectName) =>
+        h(
+          'div',
+          { className: 'po-todo-add' },
+          h('input', {
+            className: 'po-todo-input',
+            type: 'text',
+            placeholder: '加一条：写标题，回车保存（可带 @2026-12-01 !high #标签）',
+            value: (todoDraft && todoDraft[projectName]) || '',
+            onChange: (event) => {
+              const value = event.target.value
+              setTodoDraft((prev) => ({ ...prev, [projectName]: value }))
+            },
+            onKeyDown: (event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                addTodo(projectName)
+              }
+            },
+          }),
+          h('button', { className: 'po-btn', onClick: () => addTodo(projectName) }, '添加'),
+        )
+
+      const todoPage = h(
+        'div',
+        { className: 'po-home' },
+        h(
+          'div',
+          { className: 'po-sec' },
+          h('div', { className: 'po-sec-title' }, '待办总览'),
+          h(
+            'div',
+            { className: 'po-sec-hint' },
+            `${todoTotals.open} 项未完成 · ${todoTotals.overdue} 项逾期 · ${todoTotals.week} 项本周到期 · ${todoTotals.done} 项已完成 · ${todoTotals.lists} 个项目有清单`,
+          ),
+        ),
+        h(
+          'div',
+          { className: 'po-chips', style: { marginBottom: 8 } },
+          [
+            ['open', '未完成'],
+            ['overdue', '逾期'],
+            ['done', '已完成'],
+            ['all', '全部'],
+          ].map(([key, label]) =>
+            h(
+              'button',
+              {
+                key,
+                className: `po-chip${todoFilter === key ? ' po-chip-on' : ''}`,
+                onClick: () => setTodoFilter(key),
+              },
+              label,
+            ),
+          ),
+        ),
+        h(
+          'div',
+          { className: 'po-chips', style: { marginBottom: 14 } },
+          [
+            ['project', '按项目'],
+            ['time', '按时间'],
+            ['priority', '按优先级'],
+          ].map(([key, label]) =>
+            h(
+              'button',
+              {
+                key,
+                className: `po-chip${todoGroup === key ? ' po-chip-on' : ''}`,
+                onClick: () => setTodoGroup(key),
+              },
+              label,
+            ),
+          ),
+        ),
+        todoLoading && !todos
+          ? h('div', { className: 'po-loading' }, h('span', { className: 'po-spin' }), '正在读取待办…')
+          : todoGroups.length === 0
+            ? h('div', { className: 'po-empty' }, '这个筛选下没有待办')
+            : todoGroups.map((group) =>
+                h(
+                  'div',
+                  { className: 'po-todo-group', key: group.key },
+                  h(
+                    'div',
+                    { className: 'po-todo-group-head' },
+                    h('span', { className: 'po-todo-group-name' }, group.title),
+                    h('span', { className: 'po-todo-group-hint' }, group.hint),
+                    group.project
+                      ? h('button', { className: 'po-open', onClick: () => reveal(group.project.name, '') }, '打开文件夹')
+                      : null,
+                  ),
+                  group.rows.length === 0
+                    ? h('div', { className: 'po-todo-empty' }, '这里暂时没有待办')
+                    : group.rows.map((row) =>
+                        h(TodoRow, {
+                          key: `${row.project}:${group.key}:${row.item.line}`,
+                          project: row.project,
+                          item: row.item,
+                          today: todayText,
+                          busy: todoBusy === `${row.project}:${row.item.line}`,
+                          onToggle: (item) =>
+                            applyTodos({ op: 'toggle', project: row.project, line: item.line, expectTitle: item.title }),
+                          onRemove: (item) =>
+                            applyTodos(
+                              { op: 'remove', project: row.project, line: item.line, expectTitle: item.title },
+                              '已删除这条待办',
+                            ),
+                          onReveal: reveal,
+                        }),
+                      ),
+                  group.project && group.project.hasList ? todoAddRow(group.project.name) : null,
+                ),
+              ),
+        missingLists.length
+          ? h(
+              'div',
+              { className: 'po-sec', style: { marginTop: 18 } },
+              h('div', { className: 'po-sec-title' }, `还没有待办清单的项目 ${missingLists.length}`),
+              h('div', { className: 'po-sec-hint' }, '点项目名就在它目录里建一个 TODO.md，然后就能在下面加待办'),
+              h(
+                'div',
+                { className: 'po-chips', style: { marginTop: 8 } },
+                missingLists.map((project) =>
+                  h(
+                    'button',
+                    {
+                      key: project.name,
+                      className: 'po-chip',
+                      onClick: () => applyTodos({ op: 'create', project: project.name }, '已新建 TODO.md'),
+                    },
+                    `＋ ${project.name}`,
+                  ),
+                ),
+              ),
+            )
+          : null,
+        todoError ? h('div', { className: 'po-error' }, `待办读取失败：${todoError}`) : null,
+      )
+
       const headerSub =
-        loading && !data
-          ? '正在扫描资料目录…'
-          : `${root} · ${totals.projects} 个项目 · ${totals.files} 个文件 · ${formatBytes(totals.bytes)}${
-              data && data.generatedAt ? ` · 扫描于 ${formatTime(data.generatedAt)}` : ''
+        mode === 'todos'
+          ? `${todoTotals.open} 项未完成 · ${todoTotals.overdue} 项逾期 · ${todoTotals.lists} 个项目有清单${
+              todos && todos.generatedAt ? ` · 读取于 ${formatTime(todos.generatedAt)}` : ''
             }`
+          : loading && !data
+            ? '正在扫描资料目录…'
+            : `${root} · ${totals.projects} 个项目 · ${totals.files} 个文件 · ${formatBytes(totals.bytes)}${
+                data && data.generatedAt ? ` · 扫描于 ${formatTime(data.generatedAt)}` : ''
+              }`
+
+      const modeSwitch = h(
+        'div',
+        { className: 'po-switch' },
+        h(
+          'button',
+          {
+            className: `po-switch-item${mode === 'files' ? ' po-switch-on' : ''}`,
+            onClick: () => {
+              setMode('files')
+              setQuery('')
+            },
+          },
+          '资料',
+        ),
+        h(
+          'button',
+          {
+            className: `po-switch-item${mode === 'todos' ? ' po-switch-on' : ''}`,
+            onClick: () => {
+              setMode('todos')
+              setQuery('')
+            },
+          },
+          '待办',
+        ),
+      )
 
       const header = h(
         'div',
@@ -1162,7 +1884,7 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { style: { display: 'flex', alignItems: 'center', gap: 8 } },
-            view === 'project'
+            mode === 'files' && view === 'project'
               ? h(
                   'button',
                   {
@@ -1175,41 +1897,66 @@ window.__ModuleLoader__.load({
                   '‹ 返回总览',
                 )
               : null,
-            h('div', { className: 'po-title' }, view === 'project' && current ? current.name : '项目资料总览'),
+            h(
+              'div',
+              { className: 'po-title' },
+              mode === 'todos' ? '待办总览' : view === 'project' && current ? current.name : '项目资料总览',
+            ),
           ),
-          h('div', { className: 'po-sub' }, view === 'project' && current ? current.path || root : headerSub),
+          h(
+            'div',
+            { className: 'po-sub' },
+            mode === 'files' && view === 'project' && current ? current.path || root : headerSub,
+          ),
         ),
         h(
           'div',
           { className: 'po-actions' },
-          h('input', {
-            className: 'po-search',
-            type: 'search',
-            placeholder: '搜索所有项目的文件…',
-            value: query,
-            onChange: (event) => {
-              setQuery(event.target.value)
-              if (event.target.value.trim()) setView('home')
-            },
-          }),
+          modeSwitch,
+          h(
+              'button',
+              {
+                className: 'po-btn',
+                onClick: cycleTheme,
+                title: '切换配色方案（雾蓝 / 暖陶 / 墨青 / 极简）',
+              },
+              '配色 · ' + themeLabel,
+            ),
+          mode === 'files'
+            ? h('input', {
+                className: 'po-search',
+                type: 'search',
+                placeholder: '搜索所有项目的文件…',
+                value: query,
+                onChange: (event) => {
+                  setQuery(event.target.value)
+                  if (event.target.value.trim()) setView('home')
+                },
+              })
+            : null,
+          mode === 'files'
+            ? h(
+                'button',
+                {
+                  className: 'po-btn',
+                  onClick: toggleDensity,
+                  title: '切换卡片密度',
+                },
+                density === 'compact' ? '舒适视图' : '紧凑视图',
+              )
+            : null,
           h(
             'button',
             {
               className: 'po-btn',
-              onClick: toggleDensity,
-              title: '切换卡片密度',
+              onClick: () => {
+                if (mode === 'todos') loadTodos()
+                else load(true)
+              },
+              disabled: mode === 'todos' ? todoLoading : loading,
+              title: mode === 'todos' ? '重新读取待办' : '重新扫描资料目录',
             },
-            density === 'compact' ? '舒适视图' : '紧凑视图',
-          ),
-          h(
-            'button',
-            {
-              className: 'po-btn',
-              onClick: () => load(true),
-              disabled: loading,
-              title: '重新扫描资料目录',
-            },
-            loading ? h('span', { className: 'po-spin' }) : null,
+            (mode === 'todos' ? todoLoading : loading) ? h('span', { className: 'po-spin' }) : null,
             '刷新',
           ),
         ),
@@ -1217,7 +1964,9 @@ window.__ModuleLoader__.load({
 
       let body = null
 
-      if (error && !data) {
+      if (mode === 'todos') {
+        body = todoPage
+      } else if (error && !data) {
         body = h(
           'div',
           { className: 'po-error' },
@@ -1502,11 +2251,11 @@ window.__ModuleLoader__.load({
         )
       }
 
-      const isDetail = view === 'project' && !trimmedQuery && !!data && !error
+      const isDetail = mode === 'files' && view === 'project' && !trimmedQuery && !!data && !error
 
       return h(
         'div',
-        { className: 'po-root' },
+        { className: 'po-root', 'data-theme': theme },
         h('style', { key: 'style' }, CSS),
         header,
         isDetail ? body : h('div', { className: 'po-scroll' }, body),

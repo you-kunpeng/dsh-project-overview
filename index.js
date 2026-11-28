@@ -7,7 +7,7 @@
  *  - GET  /api/project-overview/tree?refresh=1   → 项目 + 文件清单
  *  - POST /api/project-overview/reveal           → 在资源管理器中定位文件
  */
-import { readdir, stat, realpath, open, readFile } from 'node:fs/promises'
+import { readdir, stat, realpath, open, readFile, writeFile, rename } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
@@ -16,6 +16,19 @@ import path from 'node:path'
 const TREE_PATH = '/api/project-overview/tree'
 const REVEAL_PATH = '/api/project-overview/reveal'
 const THUMB_PATH = '/api/project-overview/thumb'
+const TODO_PATH = '/api/project-overview/todos'
+
+/** 待办清单的文件名：每个项目目录下可选放一个。 */
+const TODO_FILE_NAME = 'TODO.md'
+
+/** 新建清单时写入的模板，同时充当格式说明。 */
+const TODO_TEMPLATE = `# 待办
+
+> 由「项目资料总览」插件维护，也可以手改。
+> 一行一项：\`- [ ] 任务标题 @2026-12-01 !high #标签\`
+> 下一行缩进可以写 \`- 说明：…\` 或 \`- 附件：项目内相对路径\`
+> 优先级写 !high / !mid / !low，日期写 @YYYY-MM-DD。
+`
 
 /** 可交给浏览器直接渲染的图片类型 → MIME。 */
 const IMAGE_MIME = {
@@ -519,7 +532,340 @@ async function handleReveal(request, opts) {
   return json({ ok: true })
 }
 
-export function apply(ctx, config) {
+// ── 待办清单 ────────────────────────────────────────────────────────────────
+// 每个项目目录下可以放一个 TODO.md，插件只负责解析和改写其中的勾选行，
+// 文件里其它内容（标题、说明段、备注）原样保留。
+
+const TODO_ITEM_RE = /^[-*][ \t]+\[([ xX])\][ \t]+(.*)$/
+const TODO_DUE_RE = /@(\d{4}-\d{2}-\d{2})/
+const TODO_PRIO_RE = /!(high|mid|low)\b/i
+const TODO_TAG_RE = /#([^\s#]+)/g
+const TODO_ATTACH_RE = /^[-*]?\s*附件[:：]\s*(.+)$/
+const TODO_NOTE_RE = /^[-*]?\s*(?:说明|备注)[:：]\s*(.+)$/
+const PRIORITY_RANK = { high: 0, mid: 1, low: 2, '': 3 }
+
+function todayIso() {
+  const now = new Date()
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+
+/** 解析一行待办正文：抠出日期 / 优先级 / 标签，剩下的就是标题。 */
+function parseTodoBody(body) {
+  let rest = ` ${body} `
+  const dueMatch = TODO_DUE_RE.exec(rest)
+  const due = dueMatch ? dueMatch[1] : ''
+  if (dueMatch) rest = rest.replace(dueMatch[0], ' ')
+  const prioMatch = TODO_PRIO_RE.exec(rest)
+  let priority = prioMatch ? prioMatch[1].toLowerCase() : ''
+  if (priority === 'medium') priority = 'mid'
+  if (prioMatch) rest = rest.replace(prioMatch[0], ' ')
+  const tags = []
+  rest = rest.replace(TODO_TAG_RE, (whole, tag) => {
+    tags.push(tag)
+    return ' '
+  })
+  return {
+    title: rest.replace(/\s+/g, ' ').trim(),
+    due,
+    priority,
+    tags,
+  }
+}
+
+/** 把一个项目的 TODO.md 解析成条目列表（条目带行号，改写时用）。 */
+function parseTodoText(text) {
+  const lines = String(text || '').split(/\r?\n/)
+  const items = []
+  for (let index = 0; index < lines.length; index += 1) {
+    const match = TODO_ITEM_RE.exec(lines[index])
+    if (!match) continue
+    const base = parseTodoBody(match[2])
+    const item = {
+      line: index,
+      endLine: index,
+      done: match[1].toLowerCase() === 'x',
+      title: base.title,
+      due: base.due,
+      priority: base.priority,
+      tags: base.tags,
+      note: '',
+      attachments: [],
+    }
+    let cursor = index + 1
+    while (cursor < lines.length) {
+      const raw = lines[cursor]
+      if (!raw) break
+      if (!/^[ \t]/.test(raw)) break
+      const trimmed = raw.trim()
+      if (!trimmed) break
+      const attach = TODO_ATTACH_RE.exec(trimmed)
+      if (attach) {
+        item.attachments.push(attach[1].trim())
+      } else {
+        const note = TODO_NOTE_RE.exec(trimmed)
+        const value = note ? note[1].trim() : trimmed.replace(/^[-*]\s*/, '')
+        item.note = item.note ? `${item.note} ${value}` : value
+      }
+      item.endLine = cursor
+      cursor += 1
+    }
+    items.push(item)
+  }
+  return { lines, items }
+}
+
+/** 把条目重新拼成 Markdown 行（一行标题 + 可选的说明/附件行）。 */
+function formatTodoItem(item) {
+  const parts = [`- [${item.done ? 'x' : ' '}] ${item.title}`]
+  if (item.due) parts.push(`@${item.due}`)
+  if (item.priority) parts.push(`!${item.priority}`)
+  for (const tag of item.tags || []) parts.push(`#${tag}`)
+  const out = [parts.join(' ')]
+  if (item.note) out.push(`  - 说明：${item.note}`)
+  for (const file of item.attachments || []) out.push(`  - 附件：${file}`)
+  return out
+}
+
+function todoStats(items, today) {
+  const weekEnd = new Date(`${today}T00:00:00`)
+  weekEnd.setDate(weekEnd.getDate() + 7)
+  const weekIso = `${weekEnd.getFullYear()}-${String(weekEnd.getMonth() + 1).padStart(2, '0')}-${String(
+    weekEnd.getDate(),
+  ).padStart(2, '0')}`
+  const stats = { total: items.length, open: 0, done: 0, overdue: 0, today: 0, week: 0, noDue: 0 }
+  for (const item of items) {
+    if (item.done) {
+      stats.done += 1
+      continue
+    }
+    stats.open += 1
+    if (!item.due) stats.noDue += 1
+    else if (item.due < today) stats.overdue += 1
+    else if (item.due === today) stats.today += 1
+    if (item.due && item.due >= today && item.due <= weekIso) stats.week += 1
+  }
+  return stats
+}
+
+/** 扫描所有项目的 TODO.md（一级子目录 = 项目）。 */
+async function scanTodos(opts) {
+  const startedAt = Date.now()
+  let dirents
+  try {
+    dirents = await readdir(opts.root, { withFileTypes: true })
+  } catch (error) {
+    const reason = error && error.message ? error.message : String(error)
+    throw new Error(`无法读取资料根目录 ${opts.root}：${reason}`)
+  }
+
+  const names = dirents
+    .filter((entry) => entry.isDirectory() && !shouldIgnore(entry.name, true))
+    .map((entry) => entry.name)
+    .sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'))
+
+  const today = todayIso()
+  const projects = []
+  const errors = []
+
+  await mapLimit(names, 8, async (name) => {
+    const dir = path.join(opts.root, name)
+    let text = null
+    try {
+      text = await readFile(path.join(dir, TODO_FILE_NAME), 'utf8')
+    } catch (error) {
+      if (!error || error.code !== 'ENOENT') {
+        errors.push(`${name}: ${error && error.message ? error.message : String(error)}`)
+      }
+    }
+    const parsed = text === null ? { items: [] } : parseTodoText(text)
+    const items = parsed.items
+      .map((item) => ({ ...item, endLine: undefined }))
+      .sort((a, b) => {
+        if (a.done !== b.done) return a.done ? 1 : -1
+        if (a.due !== b.due) {
+          if (!a.due) return 1
+          if (!b.due) return -1
+          return a.due < b.due ? -1 : 1
+        }
+        return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]
+      })
+    projects.push({
+      name,
+      path: dir,
+      hasList: text !== null,
+      todoPath: path.join(dir, TODO_FILE_NAME),
+      stats: todoStats(items, today),
+      items,
+    })
+  })
+
+  projects.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'))
+
+  const totals = { projects: projects.length, lists: 0, items: 0, open: 0, done: 0, overdue: 0, today: 0, week: 0 }
+  for (const project of projects) {
+    if (project.hasList) totals.lists += 1
+    totals.items += project.stats.total
+    totals.open += project.stats.open
+    totals.done += project.stats.done
+    totals.overdue += project.stats.overdue
+    totals.today += project.stats.today
+    totals.week += project.stats.week
+  }
+
+  return {
+    ok: true,
+    root: opts.root,
+    today,
+    generatedAt: Date.now(),
+    durationMs: Date.now() - startedAt,
+    errors,
+    totals,
+    projects,
+  }
+}
+
+/** 原子写入：先写临时文件再改名，避免写一半被读到。 */
+async function writeTodoFile(target, text) {
+  const tmp = `${target}.tmp-${process.pid}-${Date.now()}`
+  await writeFile(tmp, text, 'utf8')
+  await rename(tmp, target)
+}
+
+/** 校验项目名：只能是根目录下一级、已存在的目录。 */
+async function resolveProjectDir(opts, project) {
+  if (!project || typeof project !== 'string') return null
+  if (project.includes('/') || project.includes('\\') || project === '.' || project === '..') return null
+  if (shouldIgnore(project, true)) return null
+  const dir = path.join(opts.root, project)
+  const real = await safeRealpath(dir)
+  if (!real) return null
+  const rootReal = (await safeRealpath(opts.root)) || opts.root
+  if (!isInside(rootReal, real)) return null
+  let info
+  try {
+    info = await stat(real)
+  } catch {
+    return null
+  }
+  return info.isDirectory() ? real : null
+}
+
+async function handleTodos(request, opts) {
+  if (request.method === 'GET' || request.method === 'HEAD') {
+    try {
+      return json(await scanTodos(opts))
+    } catch (error) {
+      return json({ ok: false, error: error && error.message ? error.message : String(error) }, 500)
+    }
+  }
+
+  let payload = null
+  try {
+    payload = await request.json()
+  } catch {
+    payload = null
+  }
+  if (!payload || typeof payload.op !== 'string') return json({ ok: false, error: '缺少操作类型' }, 400)
+
+  const projectDir = await resolveProjectDir(opts, payload.project)
+  if (!projectDir) return json({ ok: false, error: '项目不存在或不可写' }, 404)
+
+  const todoPath = path.join(projectDir, TODO_FILE_NAME)
+  const op = payload.op
+
+  try {
+    if (op === 'create') {
+      let exists = true
+      try {
+        await stat(todoPath)
+      } catch {
+        exists = false
+      }
+      if (!exists) await writeTodoFile(todoPath, TODO_TEMPLATE)
+      return json(await scanTodos(opts))
+    }
+
+    let text = null
+    try {
+      text = await readFile(todoPath, 'utf8')
+      } catch {
+      text = null
+    }
+
+    if (op === 'add') {
+      const title = String(payload.title || '').trim()
+      if (!title) return json({ ok: false, error: '待办标题不能为空' }, 400)
+      const item = {
+        done: false,
+        title: '',
+        due: '',
+        priority: '',
+        tags: [],
+        note: '',
+        attachments: [],
+      }
+      const parsedBody = parseTodoBody(
+        `${title}${payload.due ? ` @${payload.due}` : ''}${payload.priority ? ` !${payload.priority}` : ''}${
+          Array.isArray(payload.tags) ? payload.tags.map((tag) => ` #${tag}`).join('') : ''
+        }`,
+      )
+      Object.assign(item, parsedBody)
+      if (payload.note) item.note = String(payload.note).trim()
+      if (Array.isArray(payload.attachments)) {
+        item.attachments = payload.attachments.map((file) => String(file).trim()).filter(Boolean)
+      }
+      let next = text === null ? TODO_TEMPLATE : text
+      if (!next.endsWith('\n')) next += '\n'
+      if (text === null) next += '\n'
+      next += formatTodoItem(item).join('\n') + '\n'
+      await writeTodoFile(todoPath, next)
+      return json(await scanTodos(opts))
+    }
+
+    if (text === null) return json({ ok: false, error: '这个项目还没有待办清单' }, 400)
+
+    const parsed = parseTodoText(text)
+    const line = Number(payload.line)
+    const target = parsed.items.find((entry) => entry.line === line)
+    if (!target) return json({ ok: false, error: '这条待办已变化，请刷新后重试' }, 409)
+    if (typeof payload.expectTitle === 'string' && payload.expectTitle.trim() !== target.title) {
+      return json({ ok: false, error: '这条待办已变化，请刷新后重试' }, 409)
+    }
+
+    if (op === 'toggle') {
+      const next = { ...target, done: !target.done }
+      parsed.lines[target.line] = formatTodoItem(next)[0]
+    } else if (op === 'remove') {
+      parsed.lines.splice(target.line, target.endLine - target.line + 1)
+    } else if (op === 'update') {
+      const next = {
+        ...target,
+        title: typeof payload.title === 'string' && payload.title.trim() ? payload.title.trim() : target.title,
+        due: typeof payload.due === 'string' ? payload.due.trim() : target.due,
+        priority: typeof payload.priority === 'string' ? payload.priority.trim().toLowerCase() : target.priority,
+        tags: Array.isArray(payload.tags) ? payload.tags.map((tag) => String(tag).trim()).filter(Boolean) : target.tags,
+        note: typeof payload.note === 'string' ? payload.note.trim() : target.note,
+        attachments: Array.isArray(payload.attachments)
+          ? payload.attachments.map((file) => String(file).trim()).filter(Boolean)
+          : target.attachments,
+      }
+      if (next.priority && !(next.priority in PRIORITY_RANK)) next.priority = ''
+      const block = formatTodoItem(next)
+      parsed.lines.splice(target.line, target.endLine - target.line + 1, ...block)
+    } else {
+      return json({ ok: false, error: `不支持的操作：${op}` }, 400)
+    }
+
+    await writeTodoFile(todoPath, parsed.lines.join('\n'))
+    return json(await scanTodos(opts))
+  } catch (error) {
+    return json({ ok: false, error: error && error.message ? error.message : String(error) }, 500)
+  }
+}
+
+export function apply(ctx, config) { 
+
   const setup = (scope) => {
     const connection = scope.get('connection')
     if (!connection || !connection.fetch || typeof connection.fetch.register !== 'function') return
@@ -565,6 +911,21 @@ export function apply(ctx, config) {
           const opts = resolveOptions(config)
           try {
             return await handleThumb(new URL(request.url), opts)
+          } catch (error) {
+            return json({ ok: false, error: error && error.message ? error.message : String(error) }, 500)
+          }
+        },
+      }),
+    )
+    scope.effect(() =>
+      connection.fetch.register({
+        path: TODO_PATH,
+        methods: ['GET', 'HEAD', 'POST'],
+        requestBody: 'buffered',
+        fetch: async (request) => {
+          const opts = resolveOptions(config)
+          try {
+            return await handleTodos(request, opts)
           } catch (error) {
             return json({ ok: false, error: error && error.message ? error.message : String(error) }, 500)
           }
